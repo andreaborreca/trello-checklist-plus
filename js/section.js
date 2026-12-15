@@ -963,7 +963,15 @@
   var focusAfterRender = null;
   var flashItem = null;
 
+  /** What the section shows: data, members, areas, clients, native checklists. */
+  var renderedSig = '';
+  function renderSig() {
+    return JSON.stringify(state) + '|' + JSON.stringify(members.map(function (m) { return [m.id, m.fullName, m.avatarHash || '']; })) +
+      '|' + JSON.stringify(teamAreas) + '|' + boardClients.join(',') + '|' + natives.length;
+  }
+
   function render() {
+    renderedSig = renderSig();
     if (drag) cancelDrag();
     // Keep focus and caret across the rebuild.
     var focused = document.activeElement;
@@ -1230,6 +1238,9 @@
   }
 
   var started = false;
+  // Trello calls this again whenever it likes (card or board activity, focus,
+  // resizing). Rebuilding the section closes any open panel, so after the
+  // first run it is rebuilt only when the data or the members really changed.
   t.render(function () {
     var firstRun = !started;
     started = true;
@@ -1251,6 +1262,8 @@
       if (firstRun) {
         var focusId = takeFocusRequest();
         if (focusId) prepareFocus(focusId);
+      } else if (renderSig() === renderedSig) {
+        return; // nothing changed: keep open panels and editors as they are
       }
       render();
     }).catch(function (err) {
