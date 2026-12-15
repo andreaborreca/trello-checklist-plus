@@ -48,6 +48,7 @@
   function num(n) { return { v: fmtNum(n) }; }
 
   var NO_MONTH = 'none';
+  var NO_PERSON = 'Senza assegnatario';
   var NO_AREA = 'Senza area';
   var NO_CLIENT_LABEL = 'Senza cliente';
 
@@ -151,6 +152,7 @@
     var stats = { cards: 0, lists: 0, tasks: 0, effort: 0, done: 0 };
     var byArea = {};
     var byMonth = {};
+    var byPerson = {};
 
     function bump(map, key, item, days) {
       var a = map[key] || (map[key] = { effort: 0, done: 0, total: 0 });
@@ -173,6 +175,21 @@
         if (!(key in byKey)) byKey[key] = 0;
       });
       Object.keys(byKey).forEach(function (key) { bump(byArea, key, item, byKey[key]); });
+    }
+
+    /**
+     * Person totals of one task: each person gets their own days (the whole
+     * total on a task with one assignee); the task counts once per person.
+     */
+    function bumpPeople(item) {
+      var days = {};
+      calc.shares(item).forEach(function (s) { days[s.m] = half((days[s.m] || 0) + s.w); });
+      calc.memberList(item).forEach(function (id) { if (!(id in days)) days[id] = 0; });
+      if (Object.keys(days).length > 1 && days[''] === 0) delete days[''];
+      Object.keys(days).forEach(function (id) {
+        var key = id ? memberNames[id] || 'Membro non più in bacheca' : NO_PERSON;
+        bump(byPerson, key, item, days[id]);
+      });
     }
 
     /** "Andrea Borreca" or, on shared tasks, "Andrea Borreca (1,5 gg); Mario Mattei (1 gg)". */
@@ -214,6 +231,7 @@
           [l, c, g].forEach(function (lvl) { lvl.effort = half(lvl.effort + (item.w || 0)); lvl.total++; if (item.d) lvl.done++; });
           stats.tasks++; stats.effort = half(stats.effort + (item.w || 0)); if (item.d) stats.done++;
           bumpAreas(item);
+          bumpPeople(item);
           bump(byMonth, month, item);
         });
         c.lists.push(l);
@@ -233,6 +251,7 @@
     return {
       clients: labels.map(function (k) { return groups[k]; }),
       areas: ordered(byArea, NO_AREA),
+      people: ordered(byPerson, NO_PERSON),
       months: ordered(byMonth, NO_MONTH),
       stats: stats
     };
@@ -273,6 +292,9 @@
         lines.push(row([g.label === NO_CLIENT_LABEL ? 'TOTALE SENZA CLIENTE' : 'TOTALE CLIENTE ' + g.label, num(g.effort)]));
       });
     }
+    data.people.forEach(function (p) {
+      lines.push(row([p.key === NO_PERSON ? 'TOTALE SENZA ASSEGNATARIO' : 'TOTALE PERSONA ' + p.key, num(p.effort)]));
+    });
     if (data.areas.some(function (a) { return a.key !== NO_AREA; })) {
       data.areas.forEach(function (a) {
         lines.push(row([a.key === NO_AREA ? 'TOTALE SENZA AREA' : 'TOTALE AREA ' + a.key.toUpperCase(), num(a.effort)]));
@@ -283,7 +305,7 @@
     return { csv: '﻿' + lines.join('\r\n') + '\r\n', stats: { cards: s.cards, lists: s.lists, tasks: s.tasks, effort: s.effort } };
   }
 
-  var api = { build: build, collect: collect, cell: cell, HEADER: HEADER, monthOf: monthOf, listMonths: listMonths, NO_MONTH: NO_MONTH, listClients: listClients, NO_CLIENT_LABEL: NO_CLIENT_LABEL };
+  var api = { build: build, collect: collect, cell: cell, HEADER: HEADER, monthOf: monthOf, listMonths: listMonths, NO_MONTH: NO_MONTH, NO_PERSON: NO_PERSON, listClients: listClients, NO_CLIENT_LABEL: NO_CLIENT_LABEL };
   if (isNode) module.exports = api;
   else { root.CP = root.CP || {}; root.CP.exportcsv = api; }
 })(typeof window !== 'undefined' ? window : this);

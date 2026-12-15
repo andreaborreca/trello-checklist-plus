@@ -81,7 +81,7 @@
     ws.columns = [{ width: 34 }, { width: 17 }, { width: 17 }, { width: 14 }, { width: 17 }];
 
     ws.addRow(['Checklist+ · ' + safe(meta.board || 'Bacheca')]).font = { bold: true, size: 16 };
-    ws.addRow(['Esportato il ' + meta.exportedOn + ' · Mese: ' + meta.monthLabel + ' · Cliente: ' + meta.clientLabel]).font = { color: { argb: C.muted } };
+    ws.addRow(['Esportato il ' + meta.exportedOn + ' · Periodo: ' + meta.monthLabel + ' · Cliente: ' + meta.clientLabel]).font = { color: { argb: C.muted } };
     ws.addRow([]);
 
     var s = data.stats;
@@ -105,6 +105,7 @@
     }
 
     table('Per cliente', 'Cliente', data.clients.map(function (g) { return { name: g.label, effort: g.effort, done: g.done, total: g.total }; }));
+    table('Per persona', 'Persona', data.people.map(function (p) { return { name: p.key, effort: p.effort, done: p.done, total: p.total }; }));
     table('Per area', 'Area', data.areas.map(function (a) { return { name: a.key, effort: a.effort, done: a.done, total: a.total }; }));
     table('Per mese', 'Mese', data.months.map(function (m) { return { name: monthLabel(m.key), effort: m.effort, done: m.done, total: m.total }; }));
 
@@ -112,6 +113,7 @@
     var l1 = ws.addRow(['Task completato']); l1.getCell(1).fill = fill(C.doneBg); l1.getCell(1).font = { color: { argb: C.doneFg } };
     var l2 = ws.addRow(['Task aperto oltre la deadline, o chiuso in ritardo']); l2.getCell(1).fill = fill(C.lateBg); l2.getCell(1).font = { color: { argb: C.lateFg } };
     ws.addRow(['Un task conta nel mese della sua data di fine (o di inizio, o della deadline).']).font = { color: { argb: C.muted }, italic: true };
+    ws.addRow(['Per persona: sui task condivisi ognuno ha i propri giorni; il task conta una volta per ogni persona.']).font = { color: { argb: C.muted }, italic: true };
     ws.addRow(['Scostamento: giorni lavorativi tra deadline e fine (negativo = anticipo).']).font = { color: { argb: C.muted }, italic: true };
   }
 

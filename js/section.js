@@ -547,8 +547,9 @@
    * quick clicks add up.
    */
   function effortField(item) {
-    // Shared task: the counter shows the total; -/+ change your own days
-    // (if you are assigned), the "persone" button shows everyone's.
+    // Shared task: if you are assigned, the counter shows YOUR days (the ones
+    // -/+ and typing change) and the chip shows the total of everyone;
+    // otherwise the counter shows the total and opens the per-person panel.
     var shared = calc.isShared(item);
     var me = context.member || '';
     var mine = shared && me && (calc.memberList(item).indexOf(me) >= 0 || (item.wd || {})[me] !== undefined);
@@ -578,15 +579,16 @@
 
     var input = el('input', {
       cls: 'cp-effort-input',
-      value: calc.fmtNumber(item.w || 0),
+      value: calc.fmtNumber(shared && mine ? current() : item.w || 0),
       attrs: {
-        type: 'text', inputmode: 'decimal', maxlength: '5', autocomplete: 'off', readonly: shared ? 'readonly' : null,
-        'aria-label': shared ? 'Giorni lavorati in totale' : 'Giorni lavorati',
-        title: shared ? 'Totale di tutte le persone: clicca per i giorni di ciascuno' : 'Scrivi i giorni (es. 1,5) e premi Invio',
+        type: 'text', inputmode: 'decimal', maxlength: '5', autocomplete: 'off', readonly: shared && !mine ? 'readonly' : null,
+        'aria-label': shared ? (mine ? 'I tuoi giorni lavorati' : 'Giorni lavorati in totale') : 'Giorni lavorati',
+        title: shared ? (mine ? 'I tuoi giorni su questo task: scrivi il valore e premi Invio' : 'Totale di tutte le persone: clicca per i giorni di ciascuno')
+          : 'Scrivi i giorni (es. 1,5) e premi Invio',
         'data-fkey': 'effort:' + item.i
       },
       on: {
-        focus: function () { if (shared) { input.blur(); openShares({ currentTarget: input }, item); return; } input.select(); },
+        focus: function () { if (shared && !mine) { input.blur(); openShares({ currentTarget: input }, item); return; } input.select(); },
         keydown: function (ev) {
           if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); }
           if (ev.key === 'Escape') { ev.preventDefault(); input.value = calc.fmtNumber(current()); input.blur(); }
@@ -605,11 +607,11 @@
       el('button', { cls: 'cp-step', text: '−', attrs: { type: 'button', title: 'Togli mezza giornata' + stepHint, 'aria-label': 'Togli mezza giornata' + stepHint, 'data-fkey': 'minus:' + item.i }, on: { click: function (ev) { step(-0.5, ev); } } }),
       input,
       el('button', { cls: 'cp-step', text: '+', attrs: { type: 'button', title: 'Aggiungi mezza giornata' + stepHint, 'aria-label': 'Aggiungi mezza giornata' + stepHint, 'data-fkey': 'plus:' + item.i }, on: { click: function (ev) { step(0.5, ev); } } }),
-      el('span', { cls: 'cp-meta-label', text: 'gg' }),
+      el('span', { cls: 'cp-meta-label', text: shared && mine ? 'gg tuoi' : 'gg' }),
       shared ? el('button', {
         cls: 'cp-shares-btn',
-        text: calc.shares(item).filter(function (s) { return s.w > 0; }).length + '/' + calc.memberList(item).length + ' pers.',
-        attrs: { type: 'button', title: 'Giorni lavorati di ciascuna persona', 'data-fkey': 'shares:' + item.i },
+        text: (mine ? 'tot ' + calc.fmtNumber(item.w || 0) + ' · ' : '') + calc.memberList(item).length + ' pers.',
+        attrs: { type: 'button', title: 'Totale ' + calc.fmtNumber(item.w || 0) + ' gg: clicca per i giorni di ciascuna persona', 'data-fkey': 'shares:' + item.i },
         on: { click: function (ev) { openShares(ev, item); } }
       }) : null,
       effortWhen(item)
