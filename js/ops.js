@@ -37,6 +37,34 @@
 
   function clamp(n, min, max) { return Math.max(min, Math.min(max, n | 0)); }
 
+  function sumDays(wd) {
+    return Math.round(Object.keys(wd).reduce(function (s, id) { return s + wd[id]; }, 0) * 2) / 2;
+  }
+
+  /**
+   * Sets the assignees. When a task becomes shared, the days already logged
+   * go to its previous assignee (or to the first one); when it goes back to
+   * one person whose days are the only ones, per-person days are dropped.
+   * Days of a removed person are kept, so nothing is lost.
+   */
+  function setMembers(item, list) {
+    var seen = {};
+    list = list.filter(function (id) { if (seen[id]) return false; seen[id] = true; return true; });
+    var wd = item.wd || {};
+    var hasShares = Object.keys(wd).length > 0;
+    if (list.length > 1 && !hasShares && (item.w || 0) > 0) {
+      wd = {};
+      wd[item.m || list[0]] = item.w;
+      item.wd = wd;
+    }
+    if (list.length <= 1 && hasShares) {
+      var keys = Object.keys(wd);
+      if (keys.length === 1 && (!list[0] || keys[0] === list[0])) item.wd = {};
+    }
+    item.m = list[0] || '';
+    item.mx = list.slice(1);
+  }
+
   var MERGE_MINUTES = 15;
 
   /**
@@ -74,11 +102,24 @@
         if (hit) {
           var before = hit.item.w || 0;
           var after = Math.max(0, op.w);
+          if (typeof op.mb === 'string' && op.mb) {
+            // Days of one person on a shared task: the total is their sum.
+            var wd = hit.item.wd || (hit.item.wd = {});
+            // Days logged before the split go to the main assignee, never lost.
+            if (!Object.keys(wd).length && before > 0) wd[hit.item.m || op.mb] = before;
+            if ((wd[op.mb] || 0) === after) break; // replay
+            if (after > 0) wd[op.mb] = after; else delete wd[op.mb];
+            after = sumDays(wd);
+          }
           if (after === before) break; // replay of a change already saved
           if (after > before && !hit.item.s && op.today) hit.item.s = op.today;
           hit.item.w = after;
           if (op.at) addHistory(hit.item, op.at, before, after, op.by || '');
         }
+        break;
+      case 'members': // assignees of an item, in order (the first is the main one)
+        hit = locate(state, op.i);
+        if (hit) setMembers(hit.item, (op.list || []).filter(function (id) { return typeof id === 'string' && id; }));
         break;
       case 'list':
         list = findList(state, op.l);
@@ -127,7 +168,8 @@
 
   /** Coalescing key: a newer op with the same key replaces the older pending one. */
   function coalesceKey(op) {
-    if (op.k === 'effort' || op.k === 'check') return op.k + ':' + op.i;
+    if (op.k === 'effort') return 'effort:' + op.i + ':' + (op.mb || '');
+    if (op.k === 'check' || op.k === 'members') return op.k + ':' + op.i;
     if (op.k === 'set' && op.f) return 'set:' + op.i + ':' + Object.keys(op.f).sort().join(',');
     if (op.k === 'list' && op.f) return 'list:' + op.l + ':' + Object.keys(op.f).sort().join(',');
     return '';

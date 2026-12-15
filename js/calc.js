@@ -51,6 +51,27 @@
    * Per-item metrics: deviation (working days), available working days
    * between start and end, and data-consistency warnings (Italian labels).
    */
+  /** Assignees of an item, the main one first. */
+  function memberList(item) {
+    return (item.m ? [item.m] : []).concat(item.mx || []);
+  }
+
+  /** True when the item has per-person days or more than one assignee. */
+  function isShared(item) {
+    return memberList(item).length > 1 || Object.keys(item.wd || {}).length > 0;
+  }
+
+  /**
+   * Worked days by person: [{m, w}]. Per-person days when present, otherwise
+   * the whole total goes to the main assignee ('' when unassigned).
+   */
+  function shares(item) {
+    var wdMap = item.wd || {};
+    var keys = Object.keys(wdMap);
+    if (!keys.length) return [{ m: item.m || '', w: item.w || 0 }];
+    return keys.map(function (k) { return { m: k, w: wdMap[k] }; });
+  }
+
   function itemMetrics(item, holidays) {
     var warnings = [];
     var dev = wd.deviation(item.dl, item.e, holidays);
@@ -61,8 +82,11 @@
         warnings.push('La data di fine è precedente alla data di inizio');
       } else {
         available = wd.countWorkdaysBetween(item.s, item.e, holidays);
-        if ((item.w || 0) > available) {
-          warnings.push('Giorni lavorati (' + fmtNumber(item.w) + ') oltre i giorni lavorativi tra inizio e fine (' + available + ')');
+        // Per person: on a shared task the total can exceed the period.
+        var most = shares(item).reduce(function (mx, s) { return Math.max(mx, s.w); }, 0);
+        if (most > available) {
+          warnings.push((isShared(item) ? 'Giorni lavorati di una persona (' + fmtNumber(most) + ')' : 'Giorni lavorati (' + fmtNumber(item.w) + ')') +
+            ' oltre i giorni lavorativi tra inizio e fine (' + available + ')');
         }
       }
     }
@@ -162,6 +186,9 @@
   }
 
   var api = {
+    memberList: memberList,
+    isShared: isShared,
+    shares: shares,
     fmtChipDate: fmtChipDate,
     dueStatus: dueStatus,
     normalizeLabel: normalizeLabel,

@@ -326,13 +326,46 @@
     });
   }
 
+  /** Assignees picker: several people can be ticked; saved when the panel closes. */
   function openMembers(ev, item) {
+    var before = calc.memberList(item);
+    var chosen = before.slice();
     panels.open(anchorOf(ev), 'Assegna', function (body, ctl) {
       panelsApi.memberPicker(body, ctl, {
         members: members,
         areas: teamAreas,
-        assigned: item.m || '',
-        onPick: function (memberId) { panels.close(); setField(item, 'm', memberId); }
+        multi: true,
+        selected: chosen,
+        onChange: function (list) { chosen = list; }
+      });
+    }, function () {
+      if (chosen.join(',') !== before.join(',')) apply({ k: 'members', i: item.i, list: chosen });
+    });
+  }
+
+  function fullName(id) {
+    var m = members.filter(function (x) { return x.id === id; })[0];
+    return m ? (m.fullName || m.username) : 'Membro non più in bacheca';
+  }
+
+  /** Worked days of each person on a shared task; saved when the panel closes. */
+  function openShares(ev, item) {
+    var byId = {};
+    calc.shares(item).forEach(function (s) { if (s.m) byId[s.m] = s.w; });
+    var assigned = calc.memberList(item);
+    var ids = assigned.concat(Object.keys(byId).filter(function (id) { return assigned.indexOf(id) < 0; }));
+    var rows = ids.map(function (id) { return { id: id, name: fullName(id), days: byId[id] || 0, assigned: assigned.indexOf(id) >= 0 }; });
+    var changed = {};
+    panels.open(anchorOf(ev), 'Giorni lavorati per persona', function (body, ctl) {
+      panelsApi.sharesPanel(body, ctl, {
+        rows: rows,
+        me: context.member || '',
+        onChange: function (id, days) { changed[id] = days; }
+      });
+    }, function () {
+      Object.keys(changed).forEach(function (id) {
+        if (changed[id] === (byId[id] || 0)) return;
+        apply({ k: 'effort', i: item.i, mb: id, w: changed[id], today: wd.todayIso(), at: Math.floor(Date.now() / 60000), by: context.member || '' }, EFFORT_WAIT_MS);
       });
     });
   }
@@ -514,30 +547,46 @@
    * quick clicks add up.
    */
   function effortField(item) {
-    function current() {
+    // Shared task: the counter shows the total; -/+ change your own days
+    // (if you are assigned), the "persone" button shows everyone's.
+    var shared = calc.isShared(item);
+    var me = context.member || '';
+    var mine = shared && me && (calc.memberList(item).indexOf(me) >= 0 || (item.wd || {})[me] !== undefined);
+    function liveItem() {
       var hit = ops.locate(state, item.i);
-      return hit ? hit.item.w || 0 : 0;
+      return hit ? hit.item : item;
+    }
+    function current() {
+      var it = liveItem();
+      if (!shared) return it.w || 0;
+      var share = calc.shares(it).filter(function (s) { return s.m === me; })[0];
+      return share ? share.w : 0;
     }
     function save(w) {
       if (w === null || w === current()) return false;
-      apply({ k: 'effort', i: item.i, w: w, today: wd.todayIso(), at: Math.floor(Date.now() / 60000), by: context.member || '' }, EFFORT_WAIT_MS);
+      var op = { k: 'effort', i: item.i, w: w, today: wd.todayIso(), at: Math.floor(Date.now() / 60000), by: me };
+      if (shared) op.mb = me;
+      apply(op, EFFORT_WAIT_MS);
       return true;
     }
-    function step(delta) {
+    function step(delta, ev) {
+      if (shared && !mine) { openShares(ev, item); return; }
       var w = current() + delta;
       if (w >= 0) save(w);
     }
+    var stepHint = shared ? (mine ? ' alla tua parte' : ' (scegli la persona)') : '';
 
     var input = el('input', {
       cls: 'cp-effort-input',
       value: calc.fmtNumber(item.w || 0),
       attrs: {
-        type: 'text', inputmode: 'decimal', maxlength: '5', autocomplete: 'off',
-        'aria-label': 'Giorni lavorati', title: 'Scrivi i giorni (es. 1,5) e premi Invio',
+        type: 'text', inputmode: 'decimal', maxlength: '5', autocomplete: 'off', readonly: shared ? 'readonly' : null,
+        'aria-label': shared ? 'Giorni lavorati in totale' : 'Giorni lavorati',
+        title: shared ? 'Totale di tutte le persone: clicca per i giorni di ciascuno' : 'Scrivi i giorni (es. 1,5) e premi Invio',
         'data-fkey': 'effort:' + item.i
       },
       on: {
-        focus: function () { input.select(); },
+        focus: function () { if (shared) { input.blur(); openShares({ currentTarget: input }, item); return; } input.select(); },
         keydown: function (ev) {
           if (ev.key === 'Enter') { ev.preventDefault(); input.blur(); }
           if (ev.key === 'Escape') { ev.preventDefault(); input.value = calc.fmtNumber(current()); input.blur(); }
@@ -553,10 +602,16 @@
 
     return el('span', { cls: 'cp-meta cp-effort is-effort' }, [
       el('span', { cls: 'cp-meta-label', text: 'Lavorati' }),
-      el('button', { cls: 'cp-step', text: '−', attrs: { type: 'button', title: 'Togli mezza giornata', 'aria-label': 'Togli mezza giornata', 'data-fkey': 'minus:' + item.i }, on: { click: function () { step(-0.5); } } }),
+      el('button', { cls: 'cp-step', text: '−', attrs: { type: 'button', title: 'Togli mezza giornata' + stepHint, 'aria-label': 'Togli mezza giornata' + stepHint, 'data-fkey': 'minus:' + item.i }, on: { click: function (ev) { step(-0.5, ev); } } }),
       input,
-      el('button', { cls: 'cp-step', text: '+', attrs: { type: 'button', title: 'Aggiungi mezza giornata', 'aria-label': 'Aggiungi mezza giornata', 'data-fkey': 'plus:' + item.i }, on: { click: function () { step(0.5); } } }),
+      el('button', { cls: 'cp-step', text: '+', attrs: { type: 'button', title: 'Aggiungi mezza giornata' + stepHint, 'aria-label': 'Aggiungi mezza giornata' + stepHint, 'data-fkey': 'plus:' + item.i }, on: { click: function (ev) { step(0.5, ev); } } }),
       el('span', { cls: 'cp-meta-label', text: 'gg' }),
+      shared ? el('button', {
+        cls: 'cp-shares-btn',
+        text: calc.shares(item).filter(function (s) { return s.w > 0; }).length + '/' + calc.memberList(item).length + ' pers.',
+        attrs: { type: 'button', title: 'Giorni lavorati di ciascuna persona', 'data-fkey': 'shares:' + item.i },
+        on: { click: function (ev) { openShares(ev, item); } }
+      }) : null,
       effortWhen(item)
     ]);
   }
@@ -632,24 +687,40 @@
     return btn;
   }
 
+  function avatarFace(member, cls) {
+    var face = el('span', { cls: cls });
+    var photo = avatarUrl(member);
+    if (photo) {
+      face.appendChild(el('img', { cls: 'cp-avatar-img', attrs: { src: photo, alt: '', referrerpolicy: 'no-referrer' } }));
+    } else {
+      face.textContent = member.initials ? String(member.initials).slice(0, 3).toUpperCase() : initials(member.fullName || member.username);
+      face.style.backgroundColor = avatarColor(member.id);
+    }
+    return face;
+  }
+
+  /** Assignees: up to 3 overlapping avatars, then "+N"; a click opens the picker. */
+  var MAX_FACES = 3;
   function avatarButton(item) {
-    var member = members.filter(function (m) { return m.id === item.m; })[0];
+    var assigned = calc.memberList(item).map(function (id) {
+      return members.filter(function (m) { return m.id === id; })[0] || { id: id, fullName: 'Membro non più in bacheca', initials: '?' };
+    });
+    var names = assigned.map(function (m) { return m.fullName || m.username; });
+    if (!assigned.length) {
+      return el('button', {
+        cls: 'cp-avatar is-empty',
+        attrs: { type: 'button', title: 'Assegna', 'aria-label': 'Assegna', 'data-fkey': 'members:' + item.i },
+        on: { click: function (ev) { openMembers(ev, item); } }
+      }, [icon('person')]);
+    }
     var btn = el('button', {
-      cls: 'cp-avatar' + (member ? '' : ' is-empty'),
-      attrs: { type: 'button', title: member ? (member.fullName || member.username) : 'Assegna', 'aria-label': member ? 'Assegnato a ' + (member.fullName || member.username) : 'Assegna' },
+      cls: 'cp-avatars' + (assigned.length > 1 ? ' is-shared' : ''),
+      attrs: { type: 'button', title: names.join(', '), 'aria-label': 'Assegnato a ' + names.join(', '), 'data-fkey': 'members:' + item.i },
       on: { click: function (ev) { openMembers(ev, item); } }
     });
-    if (member) {
-      var photo = avatarUrl(member);
-      if (photo) {
-        btn.appendChild(el('img', { cls: 'cp-avatar-img', attrs: { src: photo, alt: '', referrerpolicy: 'no-referrer' } }));
-      } else {
-        btn.textContent = member.initials ? String(member.initials).slice(0, 3).toUpperCase() : initials(member.fullName || member.username);
-        btn.style.backgroundColor = avatarColor(member.id);
-      }
-    } else {
-      btn.appendChild(icon('person'));
-    }
+    var shown = assigned.length > MAX_FACES ? MAX_FACES - 1 : assigned.length;
+    assigned.slice(0, shown).forEach(function (m) { btn.appendChild(avatarFace(m, 'cp-avatar')); });
+    if (assigned.length > shown) btn.appendChild(el('span', { cls: 'cp-avatar cp-avatar-more', text: '+' + (assigned.length - shown) }));
     return btn;
   }
 

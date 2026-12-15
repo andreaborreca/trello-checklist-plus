@@ -55,7 +55,8 @@
       var rows = [];
       card.state.l.forEach(function (list) {
         list.x.forEach(function (item) {
-          if (item.m !== memberId || (onlyOpen && item.d)) return;
+          // Also tasks shared with others.
+          if (calc.memberList(item).indexOf(memberId) < 0 || (onlyOpen && item.d)) return;
           rows.push({ list: list, item: item, status: calc.dueStatus(item, today, holidays) });
         });
       });

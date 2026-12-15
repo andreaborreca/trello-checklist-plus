@@ -126,6 +126,40 @@
     return state;
   }
 
+  /*
+   * Assignees: m is the first one (kept for versions up to 1.21, which know
+   * only one), mx the others. Per-person worked days: wd = {memberId: days};
+   * when present, w is their sum. A member removed from the task keeps the
+   * days already logged in wd, so nothing is lost.
+   */
+  var MAX_MEMBERS = 10;
+  var MAX_SHARES = 20;
+
+  function members(it) {
+    var seen = {};
+    var all = [it.m].concat(Array.isArray(it.mx) ? it.mx.slice(0, 50) : []).filter(function (id) {
+      if (!MEMBER_RE.test(id) || seen[id]) return false;
+      seen[id] = true;
+      return true;
+    }).slice(0, MAX_MEMBERS);
+    return { m: all[0] || '', mx: all.slice(1) };
+  }
+
+  function workShares(it) {
+    if (!it.wd || typeof it.wd !== 'object' || Array.isArray(it.wd)) return null;
+    var out = {};
+    var n = 0;
+    Object.keys(it.wd).slice(0, 100).forEach(function (id) {
+      var v = effort(it.wd[id]);
+      if (MEMBER_RE.test(id) && v > 0 && n < MAX_SHARES) { out[id] = v; n++; }
+    });
+    return n ? out : null;
+  }
+
+  function sumShares(wd) {
+    return effort(Object.keys(wd).reduce(function (s, id) { return s + wd[id]; }, 0));
+  }
+
   /** Strict schema validation: unknown fields are dropped, bad values reset. */
   function sanitize(raw) {
     var state = emptyState();
@@ -141,15 +175,20 @@
       };
       (Array.isArray(l.x) ? l.x : []).slice(0, MAX_ITEMS).forEach(function (it) {
         if (!it || typeof it !== 'object') return;
+        var who = members(it);
+        var shares = workShares(it);
         list.x.push({
           i: ID_RE.test(it.i) ? it.i : newId(),
           t: str(it.t, 500),
           d: it.d === true || it.d === 1,
-          m: MEMBER_RE.test(it.m) ? it.m : '',
+          m: who.m,
+          mx: who.mx,
           s: isoOrEmpty(it.s),
           dl: isoOrEmpty(it.dl),
           e: isoOrEmpty(it.e),
-          w: effort(it.w),
+          // With per-person days the total is always their sum.
+          w: shares ? sumShares(shares) : effort(it.w),
+          wd: shares || {},
           h: history(it)
         });
       });
@@ -169,6 +208,8 @@
           var o = { i: it.i, t: it.t };
           if (it.d) o.d = 1;
           if (it.m) o.m = it.m;
+          if (it.mx.length) o.mx = it.mx;
+          if (Object.keys(it.wd).length) o.wd = it.wd;
           if (it.s) o.s = it.s;
           if (it.dl) o.dl = it.dl;
           if (it.e) o.e = it.e;

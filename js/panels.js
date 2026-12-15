@@ -42,9 +42,18 @@
     var anchor = null;     // { left, top, bottom } relative to rootEl
     var placedAbove = false;
     var minHeight = 0;     // extra section height needed to show the panel
+    var onCloseCb = null;  // called once when the current panel closes
+
+    /** Runs the close callback after the current event, so it can re-render safely. */
+    function fireClose() {
+      var cb = onCloseCb;
+      onCloseCb = null;
+      if (cb) setTimeout(cb, 0);
+    }
 
     function close() {
       if (!panel) return;
+      fireClose();
       panel.remove();
       panel = null;
       minHeight = 0;
@@ -79,10 +88,12 @@
      * @param {HTMLElement|null} anchorEl  element to anchor to; null reuses the previous anchor
      * @param {string} title
      * @param {function(HTMLElement, object)} build  fills the body; receives { close, reflow }
+     * @param {function()} [onClose]  called once when the panel closes, however
      */
-    function open(anchorEl, title, build) {
+    function open(anchorEl, title, build, onClose) {
       var previous = anchor;
-      if (panel) { panel.remove(); panel = null; }
+      if (panel) { fireClose(); panel.remove(); panel = null; }
+      onCloseCb = onClose || null;
       if (anchorEl) {
         var a = anchorEl.getBoundingClientRect();
         var r = rootEl.getBoundingClientRect();
@@ -275,6 +286,15 @@
    * @param {object} o  { members, areas: {memberId: areaKey}, assigned, onPick(memberId|'') }
    */
   function memberPicker(body, ctl, o) {
+    // Multiple assignees: o.selected (array, kept up to date) and o.onChange(list).
+    if (o.multi) o.assigned = '';
+    function isOn(id) { return o.multi ? o.selected.indexOf(id) >= 0 : id === o.assigned; }
+    function toggle(id) {
+      var i = o.selected.indexOf(id);
+      if (i >= 0) o.selected.splice(i, 1); else o.selected.push(id);
+      o.onChange(o.selected.slice());
+      draw();
+    }
     var search = el('input', 'cp-member-search');
     search.type = 'text';
     search.placeholder = 'Cerca membri';
@@ -282,13 +302,15 @@
     var list = el('div', 'cp-member-list');
 
     function row(member) {
-      var b = button('cp-member-row' + (member.id === o.assigned ? ' is-assigned' : ''), undefined, function () {
+      var b = button('cp-member-row' + (isOn(member.id) ? ' is-assigned' : ''), undefined, function () {
+        if (o.multi) { toggle(member.id); return; }
         // Clicking the assigned member again removes the assignment, as in Trello.
         o.onPick(member.id === o.assigned ? '' : member.id);
       });
+      b.setAttribute('aria-pressed', String(isOn(member.id)));
       b.appendChild(people.avatarNode(member, 'cp-avatar cp-avatar-lg'));
       b.appendChild(el('span', 'cp-member-name', people.displayName(member)));
-      if (member.id === o.assigned) {
+      if (isOn(member.id)) {
         var check = el('span', 'cp-member-check', '✓');
         check.setAttribute('aria-label', 'Assegnato');
         b.appendChild(check);
@@ -323,7 +345,10 @@
     search.addEventListener('input', draw);
     body.appendChild(search);
     body.appendChild(list);
-    if (o.assigned) {
+    if (o.multi) {
+      body.appendChild(el('p', 'cp-popup-info', 'Puoi scegliere più persone: ognuna avrà i propri giorni lavorati sul task.'));
+      body.appendChild(button('cp-btn cp-btn-primary cp-btn-block', 'Fatto', function () { ctl.close(); }));
+    } else if (o.assigned) {
       var remove = button('cp-btn cp-btn-block', 'Rimuovi membro', function () { o.onPick(''); });
       remove.id = 'cp-member-remove';
       body.appendChild(remove);
@@ -500,8 +525,52 @@
     }));
   }
 
+  /* ------------------------------------------------------------------ */
+  /* Worked days per person (shared tasks)                              */
+  /* ------------------------------------------------------------------ */
+
+  /**
+   * @param {object} o  { rows: [{id, name, days, assigned}], me, onChange(id, days) }
+   * Rows are edited in place; the caller saves when the panel closes.
+   */
+  function sharesPanel(body, ctl, o) {
+    var totalEl = el('p', 'cp-shares-total');
+    function total() {
+      var sum = o.rows.reduce(function (s, r) { return s + r.days; }, 0);
+      totalEl.textContent = 'Totale: ' + calc.fmtNumber(Math.round(sum * 2) / 2) + ' gg';
+    }
+    o.rows.forEach(function (r) {
+      var value = el('input', 'cp-effort-input');
+      value.type = 'text';
+      value.setAttribute('inputmode', 'decimal');
+      value.setAttribute('aria-label', 'Giorni di ' + r.name);
+      value.value = calc.fmtNumber(r.days);
+      function set(days) {
+        r.days = Math.max(0, Math.min(999, Math.round(days * 2) / 2));
+        value.value = calc.fmtNumber(r.days);
+        o.onChange(r.id, r.days);
+        total();
+      }
+      value.addEventListener('change', function () {
+        var n = parseFloat(String(value.value).replace(',', '.'));
+        if (isFinite(n) && n >= 0) set(n); else value.value = calc.fmtNumber(r.days);
+      });
+      value.addEventListener('keydown', function (ev) { if (ev.key === 'Enter') { ev.preventDefault(); value.blur(); } });
+      var row = el('div', 'cp-shares-row');
+      row.appendChild(el('span', 'cp-shares-name', r.name + (r.id === o.me ? ' (tu)' : '') + (r.assigned ? '' : ' · non più assegnato')));
+      row.appendChild(button('cp-step', '−', function () { set(r.days - 0.5); }));
+      row.appendChild(value);
+      row.appendChild(button('cp-step', '+', function () { set(r.days + 0.5); }));
+      body.appendChild(row);
+    });
+    total();
+    body.appendChild(totalEl);
+    body.appendChild(button('cp-btn cp-btn-primary cp-btn-block', 'Fatto', function () { ctl.close(); }));
+  }
+
   window.CP.panels = {
     create: create, calendar: calendar, memberPicker: memberPicker,
-    clientPicker: clientPicker, menu: menu, confirm: confirm, importer: importer
+    clientPicker: clientPicker, menu: menu, confirm: confirm, importer: importer,
+    sharesPanel: sharesPanel
   };
 })();

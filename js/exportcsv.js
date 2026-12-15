@@ -152,9 +152,37 @@
     var byArea = {};
     var byMonth = {};
 
-    function bump(map, key, item) {
+    function bump(map, key, item, days) {
       var a = map[key] || (map[key] = { effort: 0, done: 0, total: 0 });
-      a.effort = half(a.effort + (item.w || 0)); a.total++; if (item.d) a.done++;
+      a.effort = half(a.effort + (days === undefined ? item.w || 0 : days));
+      a.total++; if (item.d) a.done++;
+    }
+
+    /**
+     * Area totals of one task: each person's days go to their own area; the
+     * task is counted once in every area involved.
+     */
+    function bumpAreas(item) {
+      var byKey = {};
+      calc.shares(item).forEach(function (s) {
+        var key = memberAreas[s.m] || NO_AREA;
+        byKey[key] = half((byKey[key] || 0) + s.w);
+      });
+      calc.memberList(item).forEach(function (id) {
+        var key = memberAreas[id] || NO_AREA;
+        if (!(key in byKey)) byKey[key] = 0;
+      });
+      Object.keys(byKey).forEach(function (key) { bump(byArea, key, item, byKey[key]); });
+    }
+
+    /** "Andrea Borreca" or, on shared tasks, "Andrea Borreca (1,5 gg); Mario Mattei (1 gg)". */
+    function memberText(item) {
+      if (!calc.isShared(item)) return memberNames[item.m] || '';
+      var days = {};
+      calc.shares(item).forEach(function (s) { days[s.m] = s.w; });
+      var ids = calc.memberList(item);
+      Object.keys(days).forEach(function (id) { if (ids.indexOf(id) < 0) ids.push(id); });
+      return ids.map(function (id) { return (memberNames[id] || 'Membro non più in bacheca') + ' (' + calc.fmtNumber(days[id] || 0) + ' gg)'; }).join('; ');
     }
 
     cards.forEach(function (card) {
@@ -170,10 +198,14 @@
         var l = { name: list.n, effort: 0, done: 0, total: 0, items: [] };
         list.x.forEach(function (item) {
           var m = calc.itemMetrics(item, holidays);
-          var area = memberAreas[item.m] || NO_AREA;
+          var areas = [];
+          calc.memberList(item).forEach(function (id) {
+            var a = memberAreas[id];
+            if (a && areas.indexOf(a) < 0) areas.push(a);
+          });
           var month = monthOf(item);
           l.items.push({
-            text: item.t, member: memberNames[item.m] || '', area: area === NO_AREA ? '' : area,
+            text: item.t, member: memberText(item), area: areas.join(', '),
             done: !!item.d, s: item.s, dl: item.dl, e: item.e, w: item.w || 0, deviation: m.deviation,
             month: month === NO_MONTH ? '' : month,
             // Open task past its deadline.
@@ -181,7 +213,7 @@
           });
           [l, c, g].forEach(function (lvl) { lvl.effort = half(lvl.effort + (item.w || 0)); lvl.total++; if (item.d) lvl.done++; });
           stats.tasks++; stats.effort = half(stats.effort + (item.w || 0)); if (item.d) stats.done++;
-          bump(byArea, area, item);
+          bumpAreas(item);
           bump(byMonth, month, item);
         });
         c.lists.push(l);

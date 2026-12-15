@@ -1,8 +1,8 @@
 /* Inter (SIL Open Font License, see fonts/OFL-LICENSE.txt): its metrics match
    the text measured in Trello's checklist. Self-hosted: no third-party requests. */
-@font-face { font-family: "CP Inter"; font-weight: 400; font-display: swap; src: url("../fonts/inter-latin-400-normal.woff2?v=1.21.1") format("woff2"); }
-@font-face { font-family: "CP Inter"; font-weight: 500; font-display: swap; src: url("../fonts/inter-latin-500-normal.woff2?v=1.21.1") format("woff2"); }
-@font-face { font-family: "CP Inter"; font-weight: 600; font-display: swap; src: url("../fonts/inter-latin-600-normal.woff2?v=1.21.1") format("woff2"); }
+@font-face { font-family: "CP Inter"; font-weight: 400; font-display: swap; src: url("../fonts/inter-latin-400-normal.woff2?v=1.22.0") format("woff2"); }
+@font-face { font-family: "CP Inter"; font-weight: 500; font-display: swap; src: url("../fonts/inter-latin-500-normal.woff2?v=1.22.0") format("woff2"); }
+@font-face { font-family: "CP Inter"; font-weight: 600; font-display: swap; src: url("../fonts/inter-latin-600-normal.woff2?v=1.22.0") format("woff2"); }
 
 /* Checklist+ styles, matched to Trello's native checklist.
    Dark values are sampled from Trello's current dark theme; light values
@@ -251,6 +251,15 @@ button, input, textarea { font: inherit; color: inherit; }
 .cp-more { background: transparent; border: 1px solid var(--cp-border); color: var(--cp-text-subtle); }
 .cp-avatar.is-empty:hover, .cp-more:hover { background: var(--cp-hover); }
 
+/* Several assignees: overlapping avatars, then "+N". */
+.cp-avatars { display: inline-flex; align-items: center; border: 0; padding: 0; background: transparent; cursor: pointer; border-radius: 12px; }
+.cp-avatars .cp-avatar { cursor: inherit; box-shadow: 0 0 0 2px var(--cp-surface, var(--cp-popup-bg)); }
+.cp-avatars .cp-avatar + .cp-avatar { margin-left: -3px; }
+.cp-avatars .cp-avatar { font-size: 10.5px; letter-spacing: -0.2px; }
+.cp-avatar-more { background: var(--cp-neutral-chip); color: var(--cp-text); font-size: 11px; font-weight: 600; }
+.cp-avatars:hover .cp-avatar { filter: brightness(1.08); }
+.cp-avatars:focus-visible { outline: 2px solid var(--cp-primary); outline-offset: 2px; }
+
 /* Second line: start, end, deviation, worked days */
 .cp-item-meta {
   display: flex;
@@ -487,8 +496,8 @@ html.cp-section.has-more body::after {
   content: ""; position: fixed; left: 0; right: 0; bottom: 0; height: 40px; pointer-events: none;
   background: linear-gradient(to bottom, transparent, var(--cp-fade));
 }
-:root { --cp-fade: rgba(255, 255, 255, 0.95); }
-:root[data-theme="dark"] { --cp-fade: rgba(31, 31, 33, 0.95); }
+:root { --cp-fade: rgba(255, 255, 255, 0.95); --cp-surface: #ffffff; }
+:root[data-theme="dark"] { --cp-fade: rgba(31, 31, 33, 0.95); --cp-surface: #1f1f21; }
 
 /* ---------- Drag and drop ---------- */
 
@@ -553,3 +562,12 @@ html.is-dragging, html.is-dragging * { cursor: grabbing !important; user-select:
 .cp-bk-report p { margin: 0 0 4px; }
 .cp-bk-report p.cp-error { padding: 0; background: transparent; }
 .cp-bk-ok { font-weight: 600; color: var(--cp-green-text); }
+
+/* ---------- Shared tasks: worked days per person ---------- */
+
+.cp-shares-btn { margin-left: 4px; padding: 0 4px; border: 1px solid var(--cp-border); border-radius: 3px; background: transparent; color: var(--cp-purple-text); font: inherit; font-size: 11px; cursor: pointer; }
+.cp-shares-btn:hover { background: var(--cp-hover); }
+.cp-effort-input[readonly] { cursor: pointer; }
+.cp-shares-row { display: flex; align-items: center; gap: 4px; padding: 4px 0; border-bottom: 1px solid var(--cp-border); }
+.cp-shares-name { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.cp-shares-total { margin: 8px 0; font-weight: 600; color: var(--cp-purple-text); }
