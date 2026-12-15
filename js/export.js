@@ -12,6 +12,12 @@
   var calc = window.CP.calc;
   var exportcsv = window.CP.exportcsv;
 
+  // Only cards in the development team's columns count in the export.
+  var COLUMN_PREFIX = 'TEAM SVILUPPO - ';
+  function isTeamColumn(name) {
+    return String(name || '').replace(/\s+/g, ' ').trim().toUpperCase().indexOf(COLUMN_PREFIX) === 0;
+  }
+
   var MONTHS = ['gennaio', 'febbraio', 'marzo', 'aprile', 'maggio', 'giugno', 'luglio', 'agosto', 'settembre', 'ottobre', 'novembre', 'dicembre'];
 
   var statusEl = document.getElementById('cp-export-status');
@@ -42,6 +48,7 @@
   var names = {};       // member id -> name
   var memberAreas = {}; // member id -> area name
   var boardName = '';
+  var columnCount = 0;  // columns "TEAM SVILUPPO - *" found on the board
   var blobUrl = '';
 
   function resize() { t.sizeTo('#cp-export').catch(function () {}); }
@@ -109,9 +116,11 @@
     var sel = selection();
     var out = exportcsv.build(data, names, new Set(), sel, memberAreas, clientSelectEl.value);
     var has = out.stats.tasks > 0;
-    statusEl.textContent = has
-      ? out.stats.cards + ' card, ' + out.stats.lists + ' checklist, ' + out.stats.tasks + ' task, ' + calc.fmtNumber(out.stats.effort) + ' giorni lavorati.'
-      : (sel || clientSelectEl.value ? 'Nessun task con i filtri selezionati.' : 'Nessuna Checklist+ con elementi su questa bacheca.');
+    statusEl.textContent = !columnCount
+      ? 'Nessuna colonna "' + COLUMN_PREFIX + '..." sulla bacheca: l\'export conta solo le card in quelle colonne.'
+      : has
+      ? 'Colonne "' + COLUMN_PREFIX + '..." (' + columnCount + '): ' + out.stats.cards + ' card, ' + out.stats.lists + ' checklist, ' + out.stats.tasks + ' task, ' + calc.fmtNumber(out.stats.effort) + ' giorni lavorati.'
+      : (sel || clientSelectEl.value ? 'Nessun task con i filtri selezionati.' : 'Nessuna Checklist+ con elementi nelle colonne "' + COLUMN_PREFIX + '...".');
 
     // CSV link (secondary format).
     if (blobUrl) URL.revokeObjectURL(blobUrl);
@@ -217,15 +226,19 @@
     applyTheme(window.CP.pop.detectTheme(t));
 
     return Promise.all([
-      t.cards('id', 'name'),
+      t.cards('id', 'name', 'idList'),
       t.board('name', 'members'),
       window.CP.people.loadAreas(t),
-      window.CP.people.loadClients(t)
+      window.CP.people.loadClients(t),
+      t.lists('id', 'name')
     ]).then(function (res) {
       calc.setClients(res[3] || []);
       var areaKeys = res[2] || {};
       Object.keys(areaKeys).forEach(function (id) { memberAreas[id] = window.CP.people.areaName(areaKeys[id]); });
-      var cards = res[0] || [];
+      var teamColumns = {};
+      (res[4] || []).forEach(function (l) { if (isTeamColumn(l.name)) teamColumns[l.id] = true; });
+      columnCount = Object.keys(teamColumns).length;
+      var cards = (res[0] || []).filter(function (c) { return teamColumns[c.idList]; });
       var board = res[1] || {};
       boardName = board.name || '';
       (board.members || []).forEach(function (m) { names[m.id] = m.fullName || m.username || ''; });
