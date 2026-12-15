@@ -26,6 +26,28 @@
     return '';
   }
 
+  /*
+   * Work area of a checklist (list.a): an area key set by hand, "-" for
+   * "none" (the export then uses each person's own area), or empty for
+   * automatic: deduced from whole words of the title.
+   */
+  var NO_LIST_AREA = '-';
+  var TITLE_AREAS = [
+    { k: 'FE', re: /(^|[^A-Z])(FRONT[ -]?END|FE)([^A-Z]|$)/ },
+    { k: 'BE', re: /(^|[^A-Z])(BACK[ -]?END|BE)([^A-Z]|$)/ },
+    { k: 'DA', re: /(^|[^A-Z])(DATA)([^A-Z]|$)/ }
+  ];
+
+  /** {key, derived}: key '' when the checklist has no work area. */
+  function listArea(list) {
+    if (list.a === NO_LIST_AREA) return { key: '', derived: false };
+    if (areaName(list.a)) return { key: list.a, derived: false };
+    var title = String(list.n || '').toUpperCase();
+    var found = TITLE_AREAS.filter(function (a) { return a.re.test(title); });
+    // Only one match: a title naming both FRONTEND and BACKEND stays undecided.
+    return found.length === 1 ? { key: found[0].k, derived: true } : { key: '', derived: false };
+  }
+
   /** Keeps only valid member ids and known area keys (stored data is untrusted). */
   function sanitizeAreas(raw) {
     var out = {};
@@ -137,6 +159,7 @@
 
   var api = {
     AREAS: AREAS, NO_AREA: NO_AREA, areaName: areaName, sanitizeAreas: sanitizeAreas,
+    listArea: listArea, NO_LIST_AREA: NO_LIST_AREA,
     loadAreas: loadAreas, setArea: setArea, saveAreas: saveAreas,
     sanitizeClients: sanitizeClients, loadClients: loadClients, saveClients: saveClients, displayName: displayName,
     initials: initials, avatarUrl: avatarUrl, avatarColor: avatarColor, avatarNode: avatarNode

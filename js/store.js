@@ -171,6 +171,8 @@
         i: ID_RE.test(l.i) ? l.i : newId(),
         n: str(l.n, 200),
         c: str(l.c, 60),
+        // Work area: '' automatic, '-' none, or an area key (BE, FE, ...).
+        a: /^(-|[A-Z]{2,3})$/.test(l.a) ? l.a : '',
         x: []
       };
       (Array.isArray(l.x) ? l.x : []).slice(0, MAX_ITEMS).forEach(function (it) {
@@ -204,6 +206,7 @@
       l: state.l.map(function (list) {
         var out = { i: list.i, n: list.n, x: [] };
         if (list.c) out.c = list.c;
+        if (list.a) out.a = list.a;
         out.x = list.x.map(function (it) {
           var o = { i: it.i, t: it.t };
           if (it.d) o.d = 1;

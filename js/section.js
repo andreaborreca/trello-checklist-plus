@@ -436,6 +436,24 @@
     });
   }
 
+  /** Work area of a checklist: automatic from the title, one area, or none. */
+  function openListArea(ev, list) {
+    var auto = people.listArea({ n: list.n });
+    var current = list.a || '';
+    function item(value, text) {
+      return {
+        text: (current === value ? '✓ ' : '') + text,
+        action: function () { panels.close(); if (value !== current) apply({ k: 'list', l: list.i, f: { a: value } }); }
+      };
+    }
+    panels.open(anchorOf(ev), 'Area di lavoro', function (body, ctl) {
+      body.appendChild(el('p', { cls: 'cp-popup-info', text: 'Nell\'export i giorni di questa checklist vanno nell\'area scelta, chiunque li abbia lavorati.' }));
+      panelsApi.menu(body, ctl, [item('', 'Automatica dal titolo' + (auto.key ? ': ' + people.areaName(auto.key) : ' (nessuna trovata)'))]
+        .concat(people.AREAS.map(function (a) { return item(a.k, a.n); }))
+        .concat([item(people.NO_LIST_AREA, 'Nessuna: usa l\'area di ogni persona')]));
+    });
+  }
+
   /** Native checklists -> Checklist+ (one-off conversion, nothing is deleted in Trello). */
   function openImport(ev) {
     var names = state.l.map(function (l) { return calc.normalizeLabel(l.n); });
@@ -868,6 +886,15 @@
           attrs: { type: 'button', title: 'Cliente per l\'export' + (client.derived ? ' (dedotto dal titolo)' : '') },
           on: { click: function (ev) { openClient(ev, list); } }
         }),
+        (function () {
+          var area = people.listArea(list);
+          return el('button', {
+            cls: 'cp-client cp-list-area' + (area.derived ? ' is-derived' : '') + (area.key ? '' : ' is-empty'),
+            text: area.key ? people.areaName(area.key) : (list.a === people.NO_LIST_AREA ? 'Area: persone' : 'Area?'),
+            attrs: { type: 'button', title: 'Area di lavoro per l\'export' + (area.derived ? ' (dedotta dal titolo)' : '') },
+            on: { click: function (ev) { openListArea(ev, list); } }
+          });
+        })(),
         tot.effort ? el('span', { text: calc.fmtNumber(tot.effort) + ' gg' }) : null,
         tot.deviation !== null
           ? el('span', { cls: 'cp-deviation ' + (tot.deviation > 0 ? 'is-late' : 'is-done'), text: calc.fmtDeviation(tot.deviation) })

@@ -12,6 +12,7 @@
   var isNode = typeof module !== 'undefined' && module.exports;
   var calc = isNode ? require('./calc.js') : root.CP.calc;
   var wd = isNode ? require('./workdays.js') : root.CP.workdays;
+  var people = isNode ? require('./people.js') : root.CP.people;
 
   var HEADER = [
     'Cliente', 'Giorni cliente', 'Card', 'Giorni card', 'Checklist', 'Giorni checklist', 'Task', 'Giorni task',
@@ -80,7 +81,7 @@
       return {
         name: card.name,
         state: { l: (card.state && card.state.l || []).map(function (l) {
-          return { i: l.i, n: l.n, c: l.c, x: (l.x || []).filter(function (it) { return months.has(monthOf(it)); }) };
+          return { i: l.i, n: l.n, c: l.c, a: l.a, x: (l.x || []).filter(function (it) { return months.has(monthOf(it)); }) };
         }) }
       };
     });
@@ -164,8 +165,18 @@
      * Area totals of one task: each person's days go to their own area; the
      * task is counted once in every area involved.
      */
-    function bumpAreas(item) {
+    /**
+     * Area totals of one task. A checklist with a work area (from its title,
+     * e.g. "SVILUPPO FRONTEND", or set by hand) puts all its days there,
+     * whoever did them; otherwise each person's days go to their own area.
+     */
+    function bumpAreas(item, workArea) {
       var byKey = {};
+      if (workArea) {
+        byKey[workArea] = item.w || 0;
+        Object.keys(byKey).forEach(function (key) { bump(byArea, key, item, byKey[key]); });
+        return;
+      }
       calc.shares(item).forEach(function (s) {
         var key = memberAreas[s.m] || NO_AREA;
         byKey[key] = half((byKey[key] || 0) + s.w);
@@ -213,13 +224,16 @@
         var c = g.cards[g.cards.length - 1];
         if (!c || c.source !== card) { c = { source: card, name: card.name, effort: 0, done: 0, total: 0, lists: [] }; g.cards.push(c); }
         var l = { name: list.n, effort: 0, done: 0, total: 0, items: [] };
+        var workArea = people.areaName(people.listArea(list).key); // '' when none
         list.x.forEach(function (item) {
           var m = calc.itemMetrics(item, holidays);
-          var areas = [];
-          calc.memberList(item).forEach(function (id) {
-            var a = memberAreas[id];
-            if (a && areas.indexOf(a) < 0) areas.push(a);
-          });
+          var areas = workArea ? [workArea] : [];
+          if (!workArea) {
+            calc.memberList(item).forEach(function (id) {
+              var a = memberAreas[id];
+              if (a && areas.indexOf(a) < 0) areas.push(a);
+            });
+          }
           var month = monthOf(item);
           l.items.push({
             text: item.t, member: memberText(item), area: areas.join(', '),
@@ -230,7 +244,7 @@
           });
           [l, c, g].forEach(function (lvl) { lvl.effort = half(lvl.effort + (item.w || 0)); lvl.total++; if (item.d) lvl.done++; });
           stats.tasks++; stats.effort = half(stats.effort + (item.w || 0)); if (item.d) stats.done++;
-          bumpAreas(item);
+          bumpAreas(item, workArea);
           bumpPeople(item);
           bump(byMonth, month, item);
         });

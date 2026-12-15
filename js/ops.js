@@ -15,7 +15,7 @@
   'use strict';
 
   var ITEM_FIELDS = ['t', 'd', 'm', 's', 'dl', 'e', 'w'];
-  var LIST_FIELDS = ['n', 'c'];
+  var LIST_FIELDS = ['n', 'c', 'a'];
   var JOURNAL_MAX_AGE_MS = 10 * 60 * 1000;
   var MAX_ATTEMPTS = 3;
 
